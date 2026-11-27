@@ -439,7 +439,7 @@ int run(uint8_t channel, int width_mhz, uint16_t port, bool skip_reset) {
      * no mode can fall back to an unusable default and never reach the air.
      * Match txdemo's default (1M legacy) unless the caller overrides it. */
     const char *rate_env = std::getenv("AIRBRIDGE_TX_RATE");
-    const std::string rate = rate_env && *rate_env ? rate_env : "1M";
+    const std::string rate = rate_env && *rate_env ? rate_env : "MCS7";
     radio->SetTxMode(devourer::parse_tx_mode_str(rate));
     logger->info("radio: tx mode {}", rate);
 

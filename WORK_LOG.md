@@ -1,5 +1,15 @@
 # 工作记录 / 下一位 Agent 交接
 
+## 2026-11-27：Q82 固定 AWDL MAC 地址、启动 BLE 脉冲与 MCS7 默认速率
+
+- **问题排查（实机日志 `dist\data\logs\20261127-123442`）**：
+  - 发现 `awdld` 重启后会随机生成新 MAC 与 IPv6 地址（`fe80::7423:15ff:fed7:17b1`），而 `receiver.py` 沿用固定 `service_id`（`c41f37fffe81`），导致 iPhone mDNS 缓存指向失效的旧 IPv6 地址；同时 `dist\data\identity` 为空且重启后未自动触发 BLE 脉冲；另发现 `src/radio_usb/main.cpp` 默认 `AIRBRIDGE_TX_RATE` 为 `1M`。
+- **改动**：
+  - `upstream/winawdl/awdl/win/io_win.c` & `src/supervisor/Program.cs`：在 `data\keys\awdl-mac` 持久化本机 AWDL MAC 并通过 `AIRBRIDGE_AWDL_MAC` 传入 `awdld`，保证每次启动 IPv6 地址不变。
+  - `upstream/winawdl/airdrop/receiver.py`（同步更新 `patches/awdl-ipc-host.patch`）：服务就绪时自动触发一次 `beacon.pulse`；`ProxyAnnouncer` 补充响应 `_services._dns-sd._udp.local` 服务枚举查询。
+  - `src/radio_usb/main.cpp`：将默认 `AIRBRIDGE_TX_RATE` 从 `1M` 提升至 `MCS7`。
+- **验证**：`Build-Radio.ps1`（2/2）、`Build-Awdl.ps1`、`Build-Supervisor.ps1 -Test` 及全量打包 `dist\DropBridge.exe`（23.3 MB）全部通过。
+
 ## 2026-11-27：Q79–Q81 反向发送提速、中央弹窗/自动打开与界面现代化
 
 - **Q79（电脑 → iPhone 提速与体验）**：

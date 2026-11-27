@@ -554,6 +554,32 @@ internal sealed class Supervisor
         }
     }
 
+    private string StableAwdlMac()
+    {
+        try
+        {
+            string keysDir = Path.Combine(_data, "keys");
+            string macFile = Path.Combine(keysDir, "awdl-mac");
+            if (File.Exists(macFile))
+            {
+                string saved = File.ReadAllText(macFile, Encoding.ASCII).Trim();
+                if (saved.Length == 17) return saved;
+            }
+            byte[] b = new byte[6];
+            new Random().NextBytes(b);
+            b[0] = (byte)((b[0] | 0x02) & 0xFE);
+            string mac = string.Format("{0:x2}:{1:x2}:{2:x2}:{3:x2}:{4:x2}:{5:x2}",
+                b[0], b[1], b[2], b[3], b[4], b[5]);
+            Directory.CreateDirectory(keysDir);
+            File.WriteAllText(macFile, mac + "\n", Encoding.ASCII);
+            return mac;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     public Dictionary<string, string> AwdldEnvironment()
     {
         return new Dictionary<string, string>
@@ -562,6 +588,7 @@ internal sealed class Supervisor
             { "AWDL_ELECTION_COUNTER", "100000" },
             { "AWDL_CHANSEQ", ChannelSequence == "social" ? "social" : null },
             { "AWDL_FOLLOW_MASTER_SEQ", null },
+            { "AIRBRIDGE_AWDL_MAC", StableAwdlMac() },
         };
     }
 
