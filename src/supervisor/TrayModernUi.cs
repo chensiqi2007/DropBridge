@@ -155,6 +155,7 @@ internal sealed class TrayFlyoutForm : Form
         _dark = ReceivedHelpers.AppsUseDarkTheme();
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.Dpi;
         ShowInTaskbar = false;
         TopMost = true;
         DoubleBuffered = true;

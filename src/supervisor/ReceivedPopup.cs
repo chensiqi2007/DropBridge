@@ -149,6 +149,7 @@ internal sealed class ReceivedPopupForm : Form
 
         FormBorderStyle = FormBorderStyle.None;
         StartPosition = FormStartPosition.Manual;
+        AutoScaleMode = AutoScaleMode.Dpi;
         ShowInTaskbar = false;
         TopMost = true;
         DoubleBuffered = true;

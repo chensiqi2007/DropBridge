@@ -2158,6 +2158,7 @@ internal sealed class SendFilesDialog : Form
     private readonly ProgressBar _progress;
     private readonly Button _sendButton;
     private readonly Button _cancelButton;
+    private readonly bool _dark;
     private Process _proc;
     private bool _sending;
 
@@ -2165,94 +2166,137 @@ internal sealed class SendFilesDialog : Form
     {
         _supervisor = supervisor;
         _prefs = prefs;
+        _dark = ReceivedHelpers.AppsUseDarkTheme();
 
-        Text = "DropBridge — 发送文件到 iPhone";
+        Color bg = _dark ? Color.FromArgb(28, 28, 30) : Color.FromArgb(245, 245, 247);
+        Color card = _dark ? Color.FromArgb(44, 44, 46) : Color.White;
+        Color fg = _dark ? Color.FromArgb(242, 242, 247) : Color.FromArgb(29, 29, 31);
+        Color muted = _dark ? Color.FromArgb(152, 152, 159) : Color.FromArgb(110, 110, 115);
+        Color accent = _dark ? Color.FromArgb(10, 132, 255) : Color.FromArgb(0, 122, 255);
+        Color secBg = _dark ? Color.FromArgb(58, 58, 60) : Color.FromArgb(229, 229, 234);
+
+        Text = "隔空投送 — 发送到 iPhone";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
         StartPosition = FormStartPosition.CenterScreen;
-        AutoScaleMode = AutoScaleMode.Font;
-        ClientSize = new Size(520, 470);
+        AutoScaleMode = AutoScaleMode.Dpi;
+        Font = new Font("Microsoft YaHei UI", 9.5f);
+        BackColor = bg;
+        ForeColor = fg;
+        ClientSize = new Size(560, 520);
         AllowDrop = true;
+        ReceivedHelpers.ApplyDwmCornerRadius(Handle, _dark);
+
+        var header = new Label
+        {
+            Text = "隔空投送到附近设备",
+            Font = new Font("Microsoft YaHei UI", 13.5f, FontStyle.Bold),
+            ForeColor = fg,
+            Location = new Point(22, 16),
+            Size = new Size(516, 28),
+        };
 
         var fileLabel = new Label
         {
-            Text = "待发送文件（支持直接拖拽文件到窗口内）：",
-            Location = new Point(16, 14),
-            Size = new Size(488, 20),
+            Text = "待发送文件（支持直接拖拽文件到窗口内）",
+            ForeColor = muted,
+            Location = new Point(22, 50),
+            Size = new Size(516, 20),
         };
 
         _fileList = new ListBox
         {
-            Location = new Point(16, 36),
-            Size = new Size(488, 96),
+            Location = new Point(22, 74),
+            Size = new Size(516, 102),
             HorizontalScrollbar = true,
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = card,
+            ForeColor = fg,
+            ItemHeight = 22,
         };
 
-        var addBtn = new Button { Text = "添加文件…", Location = new Point(16, 138), Size = new Size(92, 28) };
-        var rmBtn = new Button { Text = "移除选中", Location = new Point(114, 138), Size = new Size(86, 28) };
-        var clrBtn = new Button { Text = "清空", Location = new Point(206, 138), Size = new Size(64, 28) };
+        var addBtn = MakeDialogBtn("+ 添加文件", new Point(22, 184), new Size(104, 32), secBg, fg);
+        var rmBtn = MakeDialogBtn("移除选中", new Point(134, 184), new Size(92, 32), secBg, fg);
+        var clrBtn = MakeDialogBtn("清空", new Point(234, 184), new Size(72, 32), secBg, fg);
 
         var peerLabel = new Label
         {
-            Text = "附近的接收设备（请让 iPhone 隔空投送保持「所有人 10 分钟」）：",
-            Location = new Point(16, 178),
-            Size = new Size(488, 20),
+            Text = "附近的 Apple 设备（需 iPhone 设为「所有人 10 分钟」或已配对联系人）",
+            ForeColor = muted,
+            Location = new Point(22, 228),
+            Size = new Size(516, 20),
         };
 
         _peerList = new ListBox
         {
-            Location = new Point(16, 200),
-            Size = new Size(488, 108),
+            Location = new Point(22, 252),
+            Size = new Size(516, 118),
+            BorderStyle = BorderStyle.FixedSingle,
+            BackColor = card,
+            ForeColor = fg,
+            DrawMode = DrawMode.OwnerDrawFixed,
+            ItemHeight = 46,
+        };
+        _peerList.DrawItem += delegate(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= _peerList.Items.Count) return;
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            Color itemBg = selected ? accent : card;
+            Color titleColor = selected ? Color.White : fg;
+            Color subColor = selected ? Color.FromArgb(225, 240, 255) : muted;
+
+            using (var b = new SolidBrush(itemBg))
+            {
+                e.Graphics.FillRectangle(b, e.Bounds);
+            }
+            var item = _peerList.Items[e.Index] as PeerItem;
+            string name = item != null ? item.Name : _peerList.Items[e.Index].ToString();
+            string sub = (item != null && !string.IsNullOrEmpty(item.Model)) ? item.Model : "AirDrop 设备";
+
+            using (var fTitle = new Font("Microsoft YaHei UI", 10f, FontStyle.Bold))
+            using (var fSub = new Font("Microsoft YaHei UI", 8.5f))
+            using (var bTitle = new SolidBrush(titleColor))
+            using (var bSub = new SolidBrush(subColor))
+            {
+                e.Graphics.DrawString(name, fTitle, bTitle, e.Bounds.Left + 14, e.Bounds.Top + 6);
+                e.Graphics.DrawString(sub, fSub, bSub, e.Bounds.Left + 14, e.Bounds.Top + 26);
+            }
         };
 
         _shyLabel = new Label
         {
             Text = "提示：检测到附近有 Apple 设备开启了「仅限联系人」，请在 iPhone 控制中心临时设为「所有人（10 分钟）」。",
-            ForeColor = Color.FromArgb(146, 64, 14),
-            BackColor = Color.FromArgb(254, 243, 199),
-            Padding = new Padding(6, 4, 6, 4),
-            Location = new Point(16, 314),
-            Size = new Size(488, 38),
+            ForeColor = _dark ? Color.FromArgb(255, 214, 10) : Color.FromArgb(146, 64, 14),
+            BackColor = _dark ? Color.FromArgb(58, 48, 22) : Color.FromArgb(254, 243, 199),
+            Padding = new Padding(8, 5, 8, 5),
+            Location = new Point(22, 378),
+            Size = new Size(516, 40),
             Visible = false,
         };
 
         _statusLabel = new Label
         {
             Text = "正在搜索附近设备…",
-            Location = new Point(16, 360),
-            Size = new Size(488, 22),
+            ForeColor = muted,
+            Location = new Point(22, 424),
+            Size = new Size(516, 22),
         };
 
         _progress = new ProgressBar
         {
-            Location = new Point(16, 386),
-            Size = new Size(488, 20),
+            Location = new Point(22, 450),
+            Size = new Size(516, 12),
             Minimum = 0,
             Maximum = 100,
         };
 
-        _sendButton = new Button
-        {
-            Text = "发送给选中设备",
-            Enabled = false,
-            Location = new Point(186, 422),
-            Size = new Size(124, 30),
-        };
+        _sendButton = MakeDialogBtn("发送给选中设备", new Point(226, 474), new Size(134, 34), accent, Color.White);
+        _sendButton.Enabled = false;
+        _cancelButton = MakeDialogBtn("取消", new Point(368, 474), new Size(80, 34), secBg, fg);
+        _cancelButton.Enabled = false;
+        var closeButton = MakeDialogBtn("关闭", new Point(456, 474), new Size(82, 34), secBg, fg);
 
-        _cancelButton = new Button
-        {
-            Text = "取消发送",
-            Enabled = false,
-            Location = new Point(316, 422),
-            Size = new Size(92, 30),
-        };
-
-        var closeButton = new Button
-        {
-            Text = "关闭",
-            Location = new Point(414, 422),
-            Size = new Size(90, 30),
-        };
+        Controls.Add(header);
 
         addBtn.Click += delegate { PickFiles(); };
         rmBtn.Click += delegate { RemoveSelected(); };
@@ -2291,6 +2335,22 @@ internal sealed class SendFilesDialog : Form
         if (initialFiles != null) AddPaths(initialFiles);
         Shown += delegate { StartHelper(); };
         FormClosing += delegate { StopHelper(); };
+    }
+
+    private static Button MakeDialogBtn(string text, Point loc, Size sz, Color bg, Color fg)
+    {
+        var b = new Button
+        {
+            Text = text,
+            Location = loc,
+            Size = sz,
+            BackColor = bg,
+            ForeColor = fg,
+            FlatStyle = FlatStyle.Flat,
+            Cursor = Cursors.Hand,
+        };
+        b.FlatAppearance.BorderSize = 0;
+        return b;
     }
 
     private void AddPaths(string[] paths)
@@ -5528,9 +5588,28 @@ internal static class Program
     internal static string PendingActivation;
     internal static bool SilentMode;
 
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetProcessDPIAware();
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetProcessDpiAwarenessContext(IntPtr dpiContext);
+
+    private static void EnableDpiAwareness()
+    {
+        try
+        {
+            // DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4
+            if (SetProcessDpiAwarenessContext(new IntPtr(-4))) return;
+        }
+        catch (Exception) { }
+        try { SetProcessDPIAware(); }
+        catch (Exception) { }
+    }
+
     [STAThread]
     private static int Main(string[] args)
     {
+        EnableDpiAwareness();
         // Q62: "dropbridge://copy?file=..." comes from the toast button. Hand it
         // to the running tray if there is one; otherwise start normally and
         // replay after the tray exists (and keep it out of the switch parser).

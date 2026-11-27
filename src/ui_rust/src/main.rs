@@ -421,7 +421,7 @@ impl DropBridgeApp {
 
             egui::Frame::none()
                 .fill(ui.visuals().faint_bg_color)
-                .stroke(egui::Stroke::new(1.5, ui.visuals().selection.bg_fill))
+                .stroke(egui::Stroke::new(1.5_f32, ui.visuals().selection.bg_fill))
                 .rounding(egui::Rounding::same(12.0))
                 .inner_margin(egui::Margin::same(26.0))
                 .show(ui, |ui| {
@@ -797,16 +797,52 @@ fn apply_modern_style(ctx: &egui::Context, mode: ThemeMode) {
     } else {
         egui::Visuals::light()
     };
-    visuals.widgets.noninteractive.rounding = egui::Rounding::same(8.0);
+    if dark {
+        visuals.panel_fill = egui::Color32::from_rgb(28, 28, 30);
+        visuals.window_fill = egui::Color32::from_rgb(44, 44, 46);
+        visuals.faint_bg_color = egui::Color32::from_rgb(38, 38, 42);
+        visuals.widgets.noninteractive.bg_fill = egui::Color32::from_rgb(44, 44, 46);
+        visuals.widgets.noninteractive.bg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(56, 56, 58));
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(58, 58, 60);
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(72, 72, 74);
+        visuals.selection.bg_fill = egui::Color32::from_rgb(10, 132, 255);
+    } else {
+        visuals.panel_fill = egui::Color32::from_rgb(245, 245, 247);
+        visuals.window_fill = egui::Color32::WHITE;
+        visuals.faint_bg_color = egui::Color32::from_rgb(236, 236, 239);
+        visuals.widgets.noninteractive.bg_fill = egui::Color32::WHITE;
+        visuals.widgets.noninteractive.bg_stroke =
+            egui::Stroke::new(1.0_f32, egui::Color32::from_rgb(229, 229, 234));
+        visuals.widgets.inactive.bg_fill = egui::Color32::from_rgb(232, 232, 237);
+        visuals.widgets.hovered.bg_fill = egui::Color32::from_rgb(220, 220, 226);
+        visuals.selection.bg_fill = egui::Color32::from_rgb(0, 122, 255);
+    }
+    visuals.widgets.noninteractive.rounding = egui::Rounding::same(12.0);
     visuals.widgets.inactive.rounding = egui::Rounding::same(8.0);
     visuals.widgets.hovered.rounding = egui::Rounding::same(8.0);
     visuals.widgets.active.rounding = egui::Rounding::same(8.0);
-    visuals.selection.bg_fill = egui::Color32::from_rgb(0, 120, 212);
     ctx.set_visuals(visuals);
 
     let mut style = (*ctx.style()).clone();
-    style.spacing.item_spacing = egui::vec2(8.0, 6.0);
-    style.spacing.button_padding = egui::vec2(10.0, 6.0);
+    style.spacing.item_spacing = egui::vec2(10.0, 7.0);
+    style.spacing.button_padding = egui::vec2(12.0, 7.0);
+    style.text_styles.insert(
+        egui::TextStyle::Body,
+        egui::FontId::new(14.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Button,
+        egui::FontId::new(13.5, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Small,
+        egui::FontId::new(12.0, egui::FontFamily::Proportional),
+    );
+    style.text_styles.insert(
+        egui::TextStyle::Heading,
+        egui::FontId::new(19.0, egui::FontFamily::Proportional),
+    );
     ctx.set_style(style);
 }
 
@@ -930,8 +966,8 @@ fn main() -> eframe::Result<()> {
     let (root, data_dir) = resolve_paths();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([780.0, 560.0])
-            .with_min_inner_size([640.0, 460.0]),
+            .with_inner_size([840.0, 600.0])
+            .with_min_inner_size([680.0, 480.0]),
         ..Default::default()
     };
     eframe::run_native(

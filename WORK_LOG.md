@@ -1,5 +1,14 @@
 # 工作记录 / 下一位 Agent 交接
 
+## 2026-11-27：Q83 苹果风界面精修、设备发现窗口重设计及高分屏 DPI 适配
+
+- **高分屏文字清晰度与分辨率自适应**：
+  - `src/supervisor/Program.cs`：`Main()` 入口调用 `SetProcessDpiAwarenessContext((IntPtr)(-4))`（Per-Monitor V2 DPI Awareness，回退 `SetProcessDPIAware()`），同时 `SendFilesDialog`、`ReceivedPopupForm`、`TrayFlyoutForm` 全部启用 `AutoScaleMode = AutoScaleMode.Dpi`，确保 100%–200% 缩放下文字与控件 1:1 锐利渲染。
+- **苹果风视觉与设备发现弹窗重设计**：
+  - `SendFilesDialog`（`src/supervisor/Program.cs`）：跟随系统深浅主题（`#F5F5F7` / `#1C1C1E`）、DWM 圆角与暗色标题栏、`OwnerDrawFixed` 自绘设备卡片（显示设备名与型号，选中态 Apple Blue `#007AFF` 高亮）、现代扁平圆角按钮与平滑进度条。
+  - `src/ui_rust/src/main.rs`：应用 macOS 精准浅色/深色配色体系、12 px 卡片圆角、明确的正文/标题字号层级（Body `14.0`、Heading `19.0`）、适配高分屏默认窗口尺寸（840×600）并消除编译警告。
+- **验证**：`Build-Supervisor.ps1 -Test`（全过）、`Build-UiRust.ps1`（0 警告，`4,343 KB`）与全量重打包 `dist\DropBridge.exe`（23.3 MB）均通过。
+
 ## 2026-11-27：Q82 固定 AWDL MAC 地址、启动 BLE 脉冲与 MCS7 默认速率
 
 - **问题排查（实机日志 `dist\data\logs\20261127-123442`）**：
