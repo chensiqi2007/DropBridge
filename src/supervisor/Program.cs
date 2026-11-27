@@ -442,7 +442,7 @@ internal sealed class Supervisor
         // data belongs to the folder itself (<folder>\data) so upgrades and
         // restarts keep the keys, the AirDrop instance id and received files.
         _data = string.IsNullOrEmpty(dataDirectory)
-            ? Path.Combine(root, "data")
+            ? ResolveDefaultDataDir(root)
             : Path.GetFullPath(dataDirectory);
         _log = new LogSink(Path.Combine(_data, "logs", sessionStamp), prepareDirectories);
         Prefs = Settings.Load(_data);
@@ -541,6 +541,24 @@ internal sealed class Supervisor
         }
         Log("received folder -> " + target + " (receiver restarted)");
         return true;
+    }
+
+    private static string ResolveDefaultDataDir(string root)
+    {
+        string local = Path.Combine(root, "data");
+        try
+        {
+            Directory.CreateDirectory(local);
+            string probe = Path.Combine(local, ".write-test");
+            File.WriteAllText(probe, "1");
+            File.Delete(probe);
+            return local;
+        }
+        catch (Exception)
+        {
+            string appData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(appData, "DropBridge", "data");
+        }
     }
 
     private static void TryCreateDirectory(string path)

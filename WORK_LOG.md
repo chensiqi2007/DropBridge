@@ -1,5 +1,12 @@
 # 工作记录 / 下一位 Agent 交接
 
+## 2026-11-27：Q84 MSIX 包与桌面安装向导（DropBridge.msix + DropBridge-Setup.exe）
+
+- **只读安装目录适配**：`src/supervisor/Program.cs`（`ResolveDefaultDataDir`）与 `src/ui_rust/src/main.rs`（`is_dir_writable`）在程序目录不可写时（如 MSIX `WindowsApps` 或 `Program Files`），自动将 `data\` 目录落到 `%LOCALAPPDATA%\DropBridge\data`。
+- **MSIX 打包（`packaging/msix/AppxManifest.xml`、`tools/Build-Msix.ps1`）**：自动从 `assets\dropbridge.png` 生成 4 种标准 Logo，调用 Windows SDK `makeappx.exe` 打包 `dist\DropBridge.msix`（23.67 MB），并用 `signtool.exe` 自签名，导出测试证书 `dist\DropBridge-msix.cer`。
+- **桌面安装向导（`src/installer/Program.cs`、`tools/Build-Installer.ps1`）**：苹果风高 DPI 安装/卸载程序 `dist\DropBridge-Setup.exe`（23.33 MB），支持自定义目录、桌面/开始菜单快捷方式、开机自启、`HKCU\...\Uninstall\DropBridge` 注册表卸载与 `--uninstall` 清理。
+- **验证**：`Build-Supervisor.ps1 -Test`、`Build-UiRust.ps1`、`Build-Msix.ps1`、`Build-Installer.ps1`、`DropBridge-Setup.exe --check` 与 `--silent-install` 临时目录自检均通过。
+
 ## 2026-11-27：Q83 苹果风界面精修、设备发现窗口重设计及高分屏 DPI 适配
 
 - **高分屏文字清晰度与分辨率自适应**：

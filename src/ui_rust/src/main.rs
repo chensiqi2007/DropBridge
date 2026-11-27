@@ -202,7 +202,13 @@ impl DropBridgeApp {
     fn ensure_backend_silent(&mut self) {
         let exe = self.supervisor_exe();
         if exe.exists() {
-            let _ = Command::new(&exe).arg("--silent").spawn();
+            let _ = Command::new(&exe)
+                .arg("--silent")
+                .arg("--root")
+                .arg(&self.root)
+                .arg("--data")
+                .arg(&self.data_dir)
+                .spawn();
             self.toast_msg = "正在后台启动托盘服务…".to_string();
         }
     }
@@ -949,9 +955,29 @@ fn resolve_paths() -> (PathBuf, PathBuf) {
                 }
             }
         }
-        root.join("data")
+        let local = root.join("data");
+        if is_dir_writable(&local) {
+            local
+        } else if let Ok(local_app) = std::env::var("LOCALAPPDATA") {
+            PathBuf::from(local_app).join("DropBridge").join("data")
+        } else {
+            local
+        }
     });
     (root, data)
+}
+
+fn is_dir_writable(dir: &Path) -> bool {
+    if fs::create_dir_all(dir).is_err() {
+        return false;
+    }
+    let probe = dir.join(".write-test");
+    if fs::write(&probe, b"1").is_ok() {
+        let _ = fs::remove_file(&probe);
+        true
+    } else {
+        false
+    }
 }
 
 fn read_status(data_dir: &Path) -> StatusSnapshot {
