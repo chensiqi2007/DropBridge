@@ -309,7 +309,21 @@ impl eframe::App for DropBridgeApp {
                     NavTab::Driver => self.ui_driver(ui),
                     NavTab::About => self.ui_about(ui),
                 }
-                ui.add_space(8.0);
+                ui.add_space(4.0);
+            if self.status.pid != 0 && !self.status.beacon {
+                ui.horizontal(|ui| {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(234, 88, 12),
+                        "⚠ 蓝牙 Beacon 当前已关闭，iPhone 可能搜不到电脑",
+                    );
+                    if ui.button("立即开启").clicked() {
+                        self.send_ui_cmd("cmd=beacon_on");
+                        self.toast_msg = "已开启蓝牙 Beacon 广播。".to_string();
+                    }
+                });
+                ui.add_space(4.0);
+            }
+            ui.add_space(4.0);
             });
         });
     }
@@ -371,7 +385,21 @@ impl DropBridgeApp {
                     "尚未绑定 WinUSB"
                 }
             ));
-            ui.add_space(8.0);
+            ui.add_space(4.0);
+            if self.status.pid != 0 && !self.status.beacon {
+                ui.horizontal(|ui| {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(234, 88, 12),
+                        "⚠ 蓝牙 Beacon 当前已关闭，iPhone 可能搜不到电脑",
+                    );
+                    if ui.button("立即开启").clicked() {
+                        self.send_ui_cmd("cmd=beacon_on");
+                        self.toast_msg = "已开启蓝牙 Beacon 广播。".to_string();
+                    }
+                });
+                ui.add_space(4.0);
+            }
+            ui.add_space(4.0);
             ui.horizontal_wrapped(|ui| {
                 if self.status.pid == 0 {
                     if ui.button("后台启动托盘服务").clicked() {
@@ -770,7 +798,21 @@ impl DropBridgeApp {
             ui.label("支持芯片：RTL8821CU (0bda:c820) / RTL8811CU (0bda:c811)");
             ui.add_space(4.0);
             ui.weak("不使用 WSL2 或虚拟机 · 不要求 iPhone 安装任何应用 · 不影响电脑原有 Wi-Fi。");
-            ui.add_space(8.0);
+            ui.add_space(4.0);
+            if self.status.pid != 0 && !self.status.beacon {
+                ui.horizontal(|ui| {
+                    ui.colored_label(
+                        egui::Color32::from_rgb(234, 88, 12),
+                        "⚠ 蓝牙 Beacon 当前已关闭，iPhone 可能搜不到电脑",
+                    );
+                    if ui.button("立即开启").clicked() {
+                        self.send_ui_cmd("cmd=beacon_on");
+                        self.toast_msg = "已开启蓝牙 Beacon 广播。".to_string();
+                    }
+                });
+                ui.add_space(4.0);
+            }
+            ui.add_space(4.0);
             ui.label("开源组件：本仓库原创代码采用 MIT 许可证；底层协议组件包含 WinAWDL (MIT)、OWL (GPL-3.0)、devourer (GPL-2.0) 与 lwIP (BSD)。");
         });
     }
