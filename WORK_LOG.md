@@ -7,6 +7,9 @@
   - `tools/Build-Msix.ps1`：自动生成匹配 Partner Center 开发者身份的证书进行测试签名并导出 `dist\DropBridge-msix.cer`；同时自动生成供 Partner Center 商店直接上传的 `dist\DropBridge.msixupload`（23.51 MB）与独立 `dist\DropBridge.msix`（23.67 MB）。
 - **桌面安装向导与发行更新**：
   - `src/installer/Program.cs`：更新发布者信息为 `URL Time`，生成 `dist\DropBridge-Setup.exe`（23.33 MB）。
+- **README 与商店物料资产更新**：
+  - 新增 `tools/Generate-StoreAssets.ps1` 自动生成微软商店官方规格海报、方块图、超级主图与高清晰度功能截屏，存入 `packaging\store_assets\` 与 `assets\screenshots\`。
+  - 全面优化更新 `README.md` 图文排版、特性介绍与多安装形态指南，并新增中英文 `docs/PRIVACY.md` 隐私权原则。
 - **只读安装目录适配**：`src/supervisor/Program.cs`（`ResolveDefaultDataDir`）与 `src/ui_rust/src/main.rs`（`is_dir_writable`）在程序目录不可写时（如 MSIX `WindowsApps` 或 `Program Files`），自动将 `data\` 目录落到 `%LOCALAPPDATA%\DropBridge\data`。
 - **验证**：`Build-Installer.ps1`、`Build-Msix.ps1`、MSIX 内部清单验证（Name/Publisher/PFN 一致）、`DropBridge-Setup.exe --check` 与 `--silent-install` 临时目录自检均通过。
 
