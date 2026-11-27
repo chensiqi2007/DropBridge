@@ -329,7 +329,7 @@ void outbound_connection(intptr_t local) {
 
     std::atomic<bool> stop{false};
     std::thread up([&] { // local bytes -> lwIP
-        uint8_t buffer[16384];
+        uint8_t buffer[65536];
         for (;;) {
             if (stop.load()) break;
             int n = local_tcp_recv(local, buffer, sizeof(buffer));

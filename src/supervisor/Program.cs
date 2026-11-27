@@ -2340,6 +2340,7 @@ internal sealed class SendFilesDialog : Form
             StandardErrorEncoding = Encoding.UTF8,
         };
         psi.EnvironmentVariables["DROPBRIDGE_APPLE_IDENTITY"] = _supervisor.AppleIdentityDirectory;
+        psi.EnvironmentVariables["DROPBRIDGE_BEACON_PULSE"] = Path.Combine(_supervisor.DataDirectory, "beacon.pulse");
         try
         {
             _proc = Process.Start(psi);
@@ -2417,15 +2418,25 @@ internal sealed class SendFilesDialog : Form
         {
             long done = SendHelpers.JsonGetLong(line, "done", 0);
             long total = SendHelpers.JsonGetLong(line, "total", 1);
+            string mbpsStr = SendHelpers.JsonGetString(line, "mbps");
+            long eta = SendHelpers.JsonGetLong(line, "eta_s", -1);
             int pct = (int)Math.Min(100, Math.Max(0, done * 100 / Math.Max(total, 1)));
             _progress.Value = pct;
-            _statusLabel.Text = "正在发送：" + pct + "%";
+            string speedPart = !string.IsNullOrEmpty(mbpsStr) ? " · " + mbpsStr + " MB/s" : "";
+            string etaPart = eta >= 0 ? " · 剩余 " + eta + "s" : "";
+            _statusLabel.Text = "正在发送：" + pct + "%" + speedPart + etaPart;
         }
         else if (ev == "sent")
         {
             _sending = false;
             _progress.Value = 100;
             _statusLabel.Text = "✓ 发送完成！";
+            for (int i = 0; i < _files.Count; i++)
+            {
+                long sz = 0;
+                try { sz = new FileInfo(_files[i]).Length; } catch (Exception) { }
+                TransferHistoryStore.Add("发", Path.GetFileName(_files[i]), _files[i], sz);
+            }
             UpdateButtons();
         }
         else if (ev == "declined")
@@ -2562,12 +2573,24 @@ internal sealed class TrayApp : ApplicationContext
     private ToolStripMenuItem _folderItem;
     private string _beaconLog;
     private readonly Settings _prefs;
+    private ReceivedPopupForm _activePopup;
+    private DateTime _lastAutoOpenUtc = DateTime.MinValue;
+    private DateTime _lastAutoFolderUtc = DateTime.MinValue;
+    private TrayFlyoutForm _flyout;
+    private System.Windows.Forms.Timer _clickTimer;
 
     public TrayApp(Supervisor supervisor, int autoExitSeconds)
     {
         _supervisor = supervisor;
         _prefs = supervisor.Prefs;
-        var menu = new ContextMenuStrip();
+        bool darkMenu = ReceivedHelpers.AppsUseDarkTheme();
+        var menu = new ContextMenuStrip
+        {
+            Renderer = new ModernMenuRenderer(darkMenu),
+            ShowImageMargin = false,
+            Padding = new Padding(4, 6, 4, 6),
+            Font = new Font("Microsoft YaHei UI", 9.5f),
+        };
         // Creating the first control installs the WinForms context on this
         // thread. Take it now: StartBackends() below may finish (e.g. "missing
         // files") before Application.Idle fires, and Ui() used to drop that
@@ -2575,47 +2598,58 @@ internal sealed class TrayApp : ApplicationContext
         _ui = SynchronizationContext.Current as WindowsFormsSynchronizationContext;
         _status = new ToolStripMenuItem("状态：启动中…") { Enabled = false };
         menu.Items.Add(_status);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("打开主界面", null,
             delegate { OpenDashboard(); }));
         menu.Items.Add(new ToolStripMenuItem("发送文件到 iPhone…", null,
             delegate { OpenSendDialog(null); }) { ToolTipText = "通过隔空投送把电脑上的文件发给附近的 iPhone（需手机设为「所有人 10 分钟」）" });
+        menu.Items.Add(new ToolStripMenuItem("唤醒附近 iPhone（BLE 脉冲）", null,
+            delegate { PulseBeaconNow(); }));
         menu.Items.Add(new ToolStripMenuItem("打开接收文件夹", null,
             delegate { OpenFolder(_supervisor.ReceivedDirectory); }));
-        _folderItem = new ToolStripMenuItem("接收文件夹：" + ShortPath(_supervisor.ReceivedDirectory) + "…", null,
-            delegate { ChooseReceivedFolder(); }) { ToolTipText = "选择收到的文件保存到哪个目录；改完立即生效并记住" };
-        menu.Items.Add(_folderItem);        menu.Items.Add(new ToolStripMenuItem("打开日志", null,
-            delegate { OpenFolder(_supervisor.LogDirectory); }));
-        menu.Items.Add(new ToolStripMenuItem("复制诊断信息", null,
-            delegate { CopyDiagnostics(); }));
-        _autostart = new ToolStripMenuItem("开机自启", null,
-            delegate { ToggleAutostart(); }) { Checked = AutostartEnabled() };
-        menu.Items.Add(_autostart);
-        menu.Items.Add(new ToolStripMenuItem("安装驱动（首次使用）", null,
-            delegate { InstallDriver(); }));
-        menu.Items.Add(new ToolStripMenuItem("恢复原厂 Wi-Fi 驱动…", null,
-            delegate { RestoreDriver(); }) { ToolTipText = "卸载 WinUSB 绑定并恢复网卡原厂 Realtek Wi-Fi 驱动，恢复后该网卡可重新连接普通 Wi-Fi" });
-        _nameItem = new ToolStripMenuItem("设备名称：" + _prefs.DeviceName + "…", null,
-            delegate { RenameDevice(); }) { ToolTipText = "iPhone 隔空投送里显示的名字；改完立即生效并记住" };
-        menu.Items.Add(_nameItem);
-        menu.Items.Add(new ToolStripMenuItem("清理通知注册信息", null,
-            delegate { RemoveRegistration(); }) { ToolTipText = "删掉开始菜单快捷方式、dropbridge:// 协议与右键「发送到」快捷方式" });
-        _sendToItem = new ToolStripMenuItem("添加到右键「发送到」菜单", null,
-            delegate { ToggleSendTo(); }) { Checked = AppIdentity.HasSendToShortcut(), ToolTipText = "在资源管理器右键「发送到」里加入 DropBridge" };
-        menu.Items.Add(_sendToItem);
+        menu.Items.Add(new ToolStripSeparator());
         _beaconWanted = _prefs.Beacon;
-        _beaconItem = new ToolStripMenuItem("蓝牙 beacon（帮 iPhone 发现这台电脑）", null,
-            delegate { ToggleBeacon(); }) { Checked = _beaconWanted, ToolTipText = "周期性发送 Apple 的 AirDrop 蓝牙广播，让 iPhone 的 AWDL 保持唤醒；关掉后手机可能看不到本机" };
+        _beaconItem = new ToolStripMenuItem("蓝牙 Beacon", null,
+            delegate { ToggleBeacon(); }) { Checked = _beaconWanted, ToolTipText = "周期性发送 Apple 的 AirDrop 蓝牙广播，让 iPhone 的 AWDL 保持唤醒" };
         menu.Items.Add(_beaconItem);
         _stillCopyItem = new ToolStripMenuItem("为实况图生成单图副本", null,
-            delegate { ToggleStillCopy(); }) { Checked = _prefs.StillCopy, ToolTipText = "收到实况照片（HEIC/实况 JPG + MOV）时，在同目录生成一份 -still.jpg 静图，Windows 上直接可看" };
+            delegate { ToggleStillCopy(); }) { Checked = _prefs.StillCopy };
         menu.Items.Add(_stillCopyItem);
-        menu.Items.Add(new ToolStripMenuItem("重新启动后端", null, delegate { StartBackends(); }));
-        menu.Items.Add(new ToolStripMenuItem("重置链路", null, delegate
+        _autostart = new ToolStripMenuItem("开机静默自启", null,
+            delegate { ToggleAutostart(); }) { Checked = AutostartEnabled() };
+        menu.Items.Add(_autostart);
+        _sendToItem = new ToolStripMenuItem("添加到右键「发送到」菜单", null,
+            delegate { ToggleSendTo(); }) { Checked = AppIdentity.HasSendToShortcut() };
+        menu.Items.Add(_sendToItem);
+
+        var advanced = new ToolStripMenuItem("高级与维护");
+        _folderItem = new ToolStripMenuItem("更改接收文件夹：" + ShortPath(_supervisor.ReceivedDirectory) + "…", null,
+            delegate { ChooseReceivedFolder(); });
+        advanced.DropDownItems.Add(_folderItem);
+        _nameItem = new ToolStripMenuItem("修改设备名称：" + _prefs.DeviceName + "…", null,
+            delegate { RenameDevice(); });
+        advanced.DropDownItems.Add(_nameItem);
+        advanced.DropDownItems.Add(new ToolStripMenuItem("打开日志目录", null,
+            delegate { OpenFolder(_supervisor.LogDirectory); }));
+        advanced.DropDownItems.Add(new ToolStripMenuItem("复制诊断信息", null,
+            delegate { CopyDiagnostics(); }));
+        advanced.DropDownItems.Add(new ToolStripSeparator());
+        advanced.DropDownItems.Add(new ToolStripMenuItem("安装驱动（首次使用）", null,
+            delegate { InstallDriver(); }));
+        advanced.DropDownItems.Add(new ToolStripMenuItem("恢复原厂 Wi-Fi 驱动…", null,
+            delegate { RestoreDriver(); }));
+        advanced.DropDownItems.Add(new ToolStripMenuItem("清理通知注册信息", null,
+            delegate { RemoveRegistration(); }));
+        advanced.DropDownItems.Add(new ToolStripSeparator());
+        advanced.DropDownItems.Add(new ToolStripMenuItem("重新启动后端", null, delegate { StartBackends(); }));
+        advanced.DropDownItems.Add(new ToolStripMenuItem("重置链路", null, delegate
         {
             _slowSamples = 0;
             _slowWarned = false;
             RequestStart(false);
         }));
+        menu.Items.Add(advanced);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add(new ToolStripMenuItem("退出", null, delegate { Exit(); }));
 
         _taskbarLight = TrayIcons.TaskbarIsLight();
@@ -2628,8 +2662,24 @@ internal sealed class TrayApp : ApplicationContext
             ContextMenuStrip = menu,
             Visible = true,
         };
+        _clickTimer = new System.Windows.Forms.Timer { Interval = 220 };
+        _clickTimer.Tick += delegate
+        {
+            _clickTimer.Stop();
+            ShowFlyout();
+        };
+        _icon.MouseClick += delegate(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _clickTimer.Stop();
+                _clickTimer.Start();
+            }
+        };
         _icon.DoubleClick += delegate
         {
+            _clickTimer.Stop();
+            if (_flyout != null && !_flyout.IsDisposed) _flyout.Close();
             if (!OpenDashboard()) OpenFolder(_supervisor.ReceivedDirectory);
         };
         SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
@@ -2921,13 +2971,70 @@ internal sealed class TrayApp : ApplicationContext
             // own toast, so do not add a second notification or sound for it.
             return;
         }
+        TransferHistoryStore.Add("收", name, path, bytes);
+        bool isPhoto = ReceivedHelpers.IsPhotoFile(name);
         if (_prefs.NotifySound)
         {
             PlayReceivedSound();
         }
+        bool wantPopup = isPhoto ? _prefs.PopupPhoto : _prefs.PopupFile;
+        bool wantAutoOpen = isPhoto ? _prefs.AutoOpenPhoto : _prefs.AutoOpenFile;
+        bool wantAutoFolder = isPhoto ? _prefs.AutoOpenFolderPhoto : _prefs.AutoOpenFolderFile;
+
+        if (wantPopup)
+        {
+            var batchItem = new ReceivedBatchItem
+            {
+                Path = path,
+                Name = name,
+                Bytes = bytes,
+                IsPhoto = isPhoto,
+            };
+            Ui(delegate
+            {
+                if (_exiting) return;
+                if (_activePopup != null && !_activePopup.IsDisposed && _activePopup.Visible)
+                {
+                    _activePopup.AddBatchItem(batchItem);
+                }
+                else
+                {
+                    _activePopup = new ReceivedPopupForm(batchItem, delegate(string copyTarget)
+                    {
+                        string err;
+                        if (ClipboardBridge.Copy(copyTarget, out err))
+                        {
+                            LogLine("clipboard: copied " + Path.GetFileName(copyTarget) + " (popup)");
+                        }
+                    });
+                    _activePopup.FormClosed += delegate { _activePopup = null; };
+                    _activePopup.Show();
+                }
+            });
+        }
+
+        if (wantAutoOpen && !ReceivedHelpers.IsBlockedExecutable(path))
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastAutoOpenUtc).TotalSeconds >= 3.0)
+            {
+                _lastAutoOpenUtc = now;
+                ReceivedHelpers.OpenFileSafe(path);
+            }
+        }
+        if (wantAutoFolder)
+        {
+            DateTime now = DateTime.UtcNow;
+            if ((now - _lastAutoFolderUtc).TotalSeconds >= 3.0)
+            {
+                _lastAutoFolderUtc = now;
+                ReceivedHelpers.OpenFolderSelect(path);
+            }
+        }
+
         if (!_prefs.NotifyToast)
         {
-            LogLine("received file (notification muted): " + name);
+            LogLine("received file (toast muted): " + name);
             return;
         }
         if (Array.IndexOf(PictureExtensions, extension) < 0)
@@ -3081,6 +3188,50 @@ internal sealed class TrayApp : ApplicationContext
         }
     }
 
+    private void PulseBeaconNow()
+    {
+        try
+        {
+            File.WriteAllText(Path.Combine(_supervisor.DataDirectory, "beacon.pulse"), "1\n", Encoding.ASCII);
+        }
+        catch (Exception) { }
+    }
+
+    private void ShowFlyout()
+    {
+        if (_exiting) return;
+        if (_flyout != null && !_flyout.IsDisposed)
+        {
+            _flyout.Close();
+            _flyout = null;
+            return;
+        }
+        _flyout = new TrayFlyoutForm(
+            _prefs.DeviceName,
+            _status.Text,
+            _supervisor.Running,
+            _beaconWanted,
+            _prefs.NotifySound,
+            _prefs.PopupPhoto || _prefs.PopupFile,
+            AutostartEnabled(),
+            delegate { ToggleBeacon(); },
+            delegate { _prefs.SetNotifySound(!_prefs.NotifySound); },
+            delegate
+            {
+                bool next = !(_prefs.PopupPhoto || _prefs.PopupFile);
+                _prefs.SetReceivePref("popupPhoto", next);
+                _prefs.SetReceivePref("popupFile", next);
+            },
+            delegate { ToggleAutostart(); },
+            delegate { PulseBeaconNow(); },
+            delegate { OpenSendDialog(null); },
+            delegate { OpenFolder(_supervisor.ReceivedDirectory); },
+            delegate { if (!OpenDashboard()) OpenFolder(_supervisor.ReceivedDirectory); });
+        _flyout.FormClosed += delegate { _flyout = null; };
+        _flyout.Show();
+        _flyout.Activate();
+    }
+
     private bool OpenDashboard()
     {
         try
@@ -3140,6 +3291,13 @@ internal sealed class TrayApp : ApplicationContext
                 "\"stillCopy\":" + (_prefs.StillCopy ? "true" : "false") + "," +
                 "\"notifySound\":" + (_prefs.NotifySound ? "true" : "false") + "," +
                 "\"notifyToast\":" + (_prefs.NotifyToast ? "true" : "false") + "," +
+                "\"popupPhoto\":" + (_prefs.PopupPhoto ? "true" : "false") + "," +
+                "\"popupFile\":" + (_prefs.PopupFile ? "true" : "false") + "," +
+                "\"autoOpenPhoto\":" + (_prefs.AutoOpenPhoto ? "true" : "false") + "," +
+                "\"autoOpenFile\":" + (_prefs.AutoOpenFile ? "true" : "false") + "," +
+                "\"autoOpenFolderPhoto\":" + (_prefs.AutoOpenFolderPhoto ? "true" : "false") + "," +
+                "\"autoOpenFolderFile\":" + (_prefs.AutoOpenFolderFile ? "true" : "false") + "," +
+                "\"history\":" + TransferHistoryStore.ToJsonArray() + "," +
                 "\"autostart\":" + (AutostartEnabled() ? "true" : "false") + "," +
                 "\"sendTo\":" + (AppIdentity.HasSendToShortcut() ? "true" : "false") + "," +
                 "\"receiveMode\":\"" + SendHelpers.JsonEscape(_prefs.ReceiveMode) + "\"," +
@@ -3199,6 +3357,16 @@ internal sealed class TrayApp : ApplicationContext
         else if (cmd == "notify_toast_on" || cmd == "notify_toast_off")
         {
             _prefs.SetNotifyToast(cmd == "notify_toast_on");
+        }
+        else if (cmd == "set_receive_pref")
+        {
+            string k = Activation.QueryParam(uri, "key");
+            string v = Activation.QueryParam(uri, "val");
+            bool b;
+            if (!string.IsNullOrEmpty(k) && bool.TryParse(v, out b))
+            {
+                _prefs.SetReceivePref(k, b);
+            }
         }
         else if (cmd == "autostart_on" || cmd == "autostart_off")
         {
@@ -4508,8 +4676,15 @@ internal sealed class Settings
     // Q78: sound & bottom-right toast/balloon notification on received files.
     public bool NotifySound { get; private set; }
     public bool NotifyToast { get; private set; }
+    // Q80: center popup, auto-open file, auto-open folder (split photo vs file).
+    public bool PopupPhoto { get; private set; }
+    public bool PopupFile { get; private set; }
+    public bool AutoOpenPhoto { get; private set; }
+    public bool AutoOpenFile { get; private set; }
+    public bool AutoOpenFolderPhoto { get; private set; }
+    public bool AutoOpenFolderFile { get; private set; }
 
-    private Settings(string path, string deviceName, bool beacon, bool stillCopy, string receivedFolder, string receiveMode, string mediaFormat, bool notifySound, bool notifyToast)
+    private Settings(string path, string deviceName, bool beacon, bool stillCopy, string receivedFolder, string receiveMode, string mediaFormat, bool notifySound, bool notifyToast, bool popupPhoto, bool popupFile, bool autoOpenPhoto, bool autoOpenFile, bool autoOpenFolderPhoto, bool autoOpenFolderFile)
     {
         _path = path;
         DeviceName = deviceName;
@@ -4520,6 +4695,12 @@ internal sealed class Settings
         MediaFormat = mediaFormat == "original" ? "original" : "compatible";
         NotifySound = notifySound;
         NotifyToast = notifyToast;
+        PopupPhoto = popupPhoto;
+        PopupFile = popupFile;
+        AutoOpenPhoto = autoOpenPhoto;
+        AutoOpenFile = autoOpenFile;
+        AutoOpenFolderPhoto = autoOpenFolderPhoto;
+        AutoOpenFolderFile = autoOpenFolderFile;
     }
 
     private static string NormalizeReceiveMode(string mode)
@@ -4541,6 +4722,12 @@ internal sealed class Settings
         string mediaFormat = "compatible";
         bool notifySound = true;
         bool notifyToast = true;
+        bool popupPhoto = true;
+        bool popupFile = true;
+        bool autoOpenPhoto = false;
+        bool autoOpenFile = false;
+        bool autoOpenFolderPhoto = false;
+        bool autoOpenFolderFile = false;
         try
         {
             if (File.Exists(path))
@@ -4591,6 +4778,36 @@ internal sealed class Settings
                         bool on;
                         if (bool.TryParse(value, out on)) notifyToast = on;
                     }
+                    else if (key.Equals("popupPhoto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) popupPhoto = on;
+                    }
+                    else if (key.Equals("popupFile", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) popupFile = on;
+                    }
+                    else if (key.Equals("autoOpenPhoto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) autoOpenPhoto = on;
+                    }
+                    else if (key.Equals("autoOpenFile", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) autoOpenFile = on;
+                    }
+                    else if (key.Equals("autoOpenFolderPhoto", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) autoOpenFolderPhoto = on;
+                    }
+                    else if (key.Equals("autoOpenFolderFile", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool on;
+                        if (bool.TryParse(value, out on)) autoOpenFolderFile = on;
+                    }
                 }
             }
             else if (File.Exists(Path.Combine(dataDirectory, "beacon-off")))
@@ -4602,7 +4819,7 @@ internal sealed class Settings
         catch (Exception)
         {
         }
-        return new Settings(path, deviceName, beacon, stillCopy, receivedFolder, receiveMode, mediaFormat, notifySound, notifyToast);
+        return new Settings(path, deviceName, beacon, stillCopy, receivedFolder, receiveMode, mediaFormat, notifySound, notifyToast, popupPhoto, popupFile, autoOpenPhoto, autoOpenFile, autoOpenFolderPhoto, autoOpenFolderFile);
     }
 
     public void SetDeviceName(string name)
@@ -4653,6 +4870,17 @@ internal sealed class Settings
         Save();
     }
 
+    public void SetReceivePref(string key, bool enabled)
+    {
+        if (key == "popupPhoto") PopupPhoto = enabled;
+        else if (key == "popupFile") PopupFile = enabled;
+        else if (key == "autoOpenPhoto") AutoOpenPhoto = enabled;
+        else if (key == "autoOpenFile") AutoOpenFile = enabled;
+        else if (key == "autoOpenFolderPhoto") AutoOpenFolderPhoto = enabled;
+        else if (key == "autoOpenFolderFile") AutoOpenFolderFile = enabled;
+        Save();
+    }
+
     /* Returns the normalised absolute path, or null when the text cannot be a
      * usable folder (empty is a valid value and means "use the default"). */
     public static string CleanFolder(string value)
@@ -4695,6 +4923,12 @@ internal sealed class Settings
                 text.AppendLine("mediaFormat=" + MediaFormat);
                 text.AppendLine("notifySound=" + (NotifySound ? "true" : "false"));
                 text.AppendLine("notifyToast=" + (NotifyToast ? "true" : "false"));
+                text.AppendLine("popupPhoto=" + (PopupPhoto ? "true" : "false"));
+                text.AppendLine("popupFile=" + (PopupFile ? "true" : "false"));
+                text.AppendLine("autoOpenPhoto=" + (AutoOpenPhoto ? "true" : "false"));
+                text.AppendLine("autoOpenFile=" + (AutoOpenFile ? "true" : "false"));
+                text.AppendLine("autoOpenFolderPhoto=" + (AutoOpenFolderPhoto ? "true" : "false"));
+                text.AppendLine("autoOpenFolderFile=" + (AutoOpenFolderFile ? "true" : "false"));
                 File.WriteAllText(_path, text.ToString(), new UTF8Encoding(false));
             }
             catch (Exception)

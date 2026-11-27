@@ -1,5 +1,19 @@
 # 工作记录 / 下一位 Agent 交接
 
+## 2026-11-27：Q79–Q81 反向发送提速、中央弹窗/自动打开与界面现代化
+
+- **Q79（电脑 → iPhone 提速与体验）**：
+  - `upstream/winawdl/airdrop/{transfer.py,sender.py}`（同步更新 `patches/awdl-ipc-host.patch`）：`DVZIP_BLOCK_BYTES` 从 16 KB 提至 64 KB；对已压缩媒体/归档扩展名跳过 zlib 直接走 stored 块；`deliver()` 输出连接/Ask/上传三段计时。
+  - `src/awdl_netd/{lwipopts.h,lwip_proxy.cpp}`：`TCP_SND_BUF` 提至 128 KB（`TCP_SNDLOWAT=32 KB`、`TCP_SND_QUEUELEN=256`、`MEMP_NUM_TCP_SEG=512`），出站代理读写缓冲提至 64 KB。
+  - `tools/airdrop_send.py` & `SendFilesDialog`：进度显示 `MB/s` 与预计剩余秒数，结束后触发 BLE 脉冲，并记入最近传输历史。
+- **Q80（中央弹窗与照片/文件独立自动打开）**：
+  - 新增 `src/supervisor/ReceivedPopup.cs`：居中圆角不抢焦点弹窗（跟随系统深浅色、8 秒自动关闭/悬停暂停、同批多文件合并、照片缩略图、打开/打开文件夹/复制图片/关闭按钮）。
+  - `Settings` 新增 6 个独立配置项（`PopupPhoto/File`、`AutoOpenPhoto/File`、`AutoOpenFolderPhoto/File`），同批防刷屏且强制拦截 `.exe/.bat/.cmd/.ps1/.lnk/.msi` 等可执行文件。
+- **Q81（托盘小窗、右键菜单与 Rust 主界面重设计）**：
+  - 新增 `src/supervisor/TrayModernUi.cs`：左键单击托盘弹出贴近任务栏的快捷小窗（快捷开关、BLE 唤醒、最近 3 条记录、快捷入口、失焦收起）；右键菜单采用 `ModernMenuRenderer` 自绘圆角高亮与「高级与维护」子菜单。
+  - `src/ui_rust/src/main.rs`：重构为左侧导航栏（首页概览 / 发送文件 / 接收与设置 / 联系人验证 / 安装与驱动 / 关于本机）、圆角卡片布局、跟随系统/浅色/深色主题切换、首页最近 10 条记录及 Q80 两栏对照设置。
+- **验证**：`awdl_netd.exe` 编译通过、`test_airdrop_send.py`（94.2 MB/s）通过、`Build-Supervisor.ps1 -Test`（全部单测含 Q80 新单测）通过、`Build-UiRust.ps1`（4,340 KB）通过；全量重打包 `dist\DropBridge.exe`（23.3 MB）及 `--check` exit 0。
+
 ## 2026-11-27：Q78 接收提示音开关与右下角通知开关
 
 - **功能实现**：

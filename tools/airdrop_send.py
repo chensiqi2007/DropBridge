@@ -181,9 +181,12 @@ class JsonWatch(sender.Watch):
             return
         self._last_emit = now
         elapsed = max(now - self._started, 0.001)
+        bps = done / elapsed
         mbps = round(done / (1024 * 1024) / elapsed, 2)
+        remaining = max(0, self.total_bytes - done)
+        eta_s = int(remaining / bps) if bps > 1024 else -1
         self.events.say('progress', done=min(done, self.total_bytes),
-                        total=self.total_bytes, mbps=mbps)
+                        total=self.total_bytes, mbps=mbps, eta_s=eta_s)
 
 
 def run_json_session(settings, context) -> int:
@@ -299,6 +302,13 @@ def run_json_session(settings, context) -> int:
             finally:
                 with active_watch_lock:
                     active_watch['w'] = None
+                pulse = os.environ.get('DROPBRIDGE_BEACON_PULSE', '').strip()
+                if pulse:
+                    try:
+                        with open(pulse, 'w', encoding='ascii') as pf:
+                            pf.write('1\n')
+                    except OSError:
+                        pass
 
     disc_thread = threading.Thread(target=discover_loop, name='discover', daemon=True)
     disc_thread.start()

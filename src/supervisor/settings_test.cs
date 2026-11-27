@@ -63,6 +63,21 @@ internal static class SettingsTest
             Settings edited = Settings.Load(root);
             Check(ref failures, edited.DeviceName == "DropBridge", "invalid name in the file falls back");
             Check(ref failures, !edited.Beacon, "the rest of the file is still read");
+
+            // Q80: photo/file classification, executable safety guard, and 6-toggle persistence.
+            Check(ref failures, ReceivedHelpers.IsPhotoFile("IMG_001.HEIC"), "HEIC is photo");
+            Check(ref failures, !ReceivedHelpers.IsPhotoFile("report.pdf"), "PDF is not photo");
+            Check(ref failures, ReceivedHelpers.IsBlockedExecutable("run.exe"), ".exe blocked");
+            Check(ref failures, ReceivedHelpers.IsBlockedExecutable("script.PS1"), ".ps1 blocked");
+            Check(ref failures, !ReceivedHelpers.IsBlockedExecutable("photo.jpg"), ".jpg allowed");
+
+            edited.SetReceivePref("popupPhoto", false);
+            edited.SetReceivePref("autoOpenPhoto", true);
+            edited.SetReceivePref("autoOpenFolderFile", true);
+            Settings reloaded = Settings.Load(root);
+            Check(ref failures, !reloaded.PopupPhoto && reloaded.PopupFile, "popupPhoto/File split");
+            Check(ref failures, reloaded.AutoOpenPhoto && !reloaded.AutoOpenFile, "autoOpenPhoto/File split");
+            Check(ref failures, !reloaded.AutoOpenFolderPhoto && reloaded.AutoOpenFolderFile, "autoOpenFolder split");
         }
         finally
         {
