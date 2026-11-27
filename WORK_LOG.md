@@ -2,10 +2,13 @@
 
 ## 2026-11-27：Q84 MSIX 包与桌面安装向导（DropBridge.msix + DropBridge-Setup.exe）
 
+- **应用商店（Microsoft Store / Partner Center）身份配置**：
+  - `packaging/msix/AppxManifest.xml`：更新官方产品身份（`Package/Identity/Name: URLTime.DropBridge`、`Publisher: CN=8BABBFD4-2819-444B-9628-8A6896C1313E`、`PublisherDisplayName: URL Time`、PFN: `URLTime.DropBridge_6a0ec4tth00w8`），并声明 `windows.protocol`（`dropbridge`）协议关联。
+  - `tools/Build-Msix.ps1`：自动生成匹配 Partner Center 开发者身份的证书进行测试签名并导出 `dist\DropBridge-msix.cer`；同时自动生成供 Partner Center 商店直接上传的 `dist\DropBridge.msixupload`（23.51 MB）与独立 `dist\DropBridge.msix`（23.67 MB）。
+- **桌面安装向导与发行更新**：
+  - `src/installer/Program.cs`：更新发布者信息为 `URL Time`，生成 `dist\DropBridge-Setup.exe`（23.33 MB）。
 - **只读安装目录适配**：`src/supervisor/Program.cs`（`ResolveDefaultDataDir`）与 `src/ui_rust/src/main.rs`（`is_dir_writable`）在程序目录不可写时（如 MSIX `WindowsApps` 或 `Program Files`），自动将 `data\` 目录落到 `%LOCALAPPDATA%\DropBridge\data`。
-- **MSIX 打包（`packaging/msix/AppxManifest.xml`、`tools/Build-Msix.ps1`）**：自动从 `assets\dropbridge.png` 生成 4 种标准 Logo，调用 Windows SDK `makeappx.exe` 打包 `dist\DropBridge.msix`（23.67 MB），并用 `signtool.exe` 自签名，导出测试证书 `dist\DropBridge-msix.cer`。
-- **桌面安装向导（`src/installer/Program.cs`、`tools/Build-Installer.ps1`）**：苹果风高 DPI 安装/卸载程序 `dist\DropBridge-Setup.exe`（23.33 MB），支持自定义目录、桌面/开始菜单快捷方式、开机自启、`HKCU\...\Uninstall\DropBridge` 注册表卸载与 `--uninstall` 清理。
-- **验证**：`Build-Supervisor.ps1 -Test`、`Build-UiRust.ps1`、`Build-Msix.ps1`、`Build-Installer.ps1`、`DropBridge-Setup.exe --check` 与 `--silent-install` 临时目录自检均通过。
+- **验证**：`Build-Installer.ps1`、`Build-Msix.ps1`、MSIX 内部清单验证（Name/Publisher/PFN 一致）、`DropBridge-Setup.exe --check` 与 `--silent-install` 临时目录自检均通过。
 
 ## 2026-11-27：Q83 苹果风界面精修、设备发现窗口重设计及高分屏 DPI 适配
 

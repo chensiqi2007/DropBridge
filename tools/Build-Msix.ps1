@@ -1,5 +1,5 @@
-# Builds dist\DropBridge.msix from dist\DropBridge\ using Windows SDK makeappx.exe
-# and signs it with a self-signed test certificate (exported as dist\DropBridge-msix.cer).
+# Builds dist\DropBridge.msix and dist\DropBridge.msixupload from dist\DropBridge\ using Windows SDK makeappx.exe
+# and signs it with a test certificate matching the Partner Center publisher (exported as dist\DropBridge-msix.cer).
 [CmdletBinding()]
 param(
     [string]$Version = '1.1.0.0'
@@ -13,6 +13,7 @@ $logoSrc = Join-Path $root 'assets\dropbridge.png'
 $work = Join-Path $root 'build\msix\staging'
 $assetsDir = Join-Path $work 'Assets'
 $outMsix = Join-Path $root 'dist\DropBridge.msix'
+$outUpload = Join-Path $root 'dist\DropBridge.msixupload'
 $outCer = Join-Path $root 'dist\DropBridge-msix.cer'
 
 if (-not (Test-Path (Join-Path $staged 'DropBridgeUI.exe'))) {
@@ -74,14 +75,15 @@ if (Test-Path $outMsix) { Remove-Item $outMsix -Force }
 & $makeappx pack /o /d $work /p $outMsix
 if ($LASTEXITCODE -ne 0) { throw "makeappx pack failed ($LASTEXITCODE)" }
 
-# Sign with local test certificate (CN=DropBridge)
+# Sign with local test certificate matching Partner Center Publisher identity (CN=8BABBFD4-2819-444B-9628-8A6896C1313E)
+$publisher = 'CN=8BABBFD4-2819-444B-9628-8A6896C1313E'
 $cert = Get-ChildItem Cert:\CurrentUser\My |
-    Where-Object { $_.Subject -eq 'CN=DropBridge' -and $_.HasPrivateKey } |
+    Where-Object { $_.Subject -eq $publisher -and $_.HasPrivateKey } |
     Sort-Object NotAfter -Descending |
     Select-Object -First 1
 if (-not $cert) {
-    $cert = New-SelfSignedCertificate -Type Custom -Subject 'CN=DropBridge' `
-        -KeyUsage DigitalSignature -FriendlyName 'DropBridge MSIX Test Cert' `
+    $cert = New-SelfSignedCertificate -Type Custom -Subject $publisher `
+        -KeyUsage DigitalSignature -FriendlyName 'DropBridge Partner Center Test Cert' `
         -CertStoreLocation 'Cert:\CurrentUser\My' `
         -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
 }
@@ -90,5 +92,16 @@ Export-Certificate -Cert $cert -FilePath $outCer -Force | Out-Null
 & $signtool sign /fd SHA256 /sha1 $cert.Thumbprint $outMsix
 if ($LASTEXITCODE -ne 0) { throw "signtool failed ($LASTEXITCODE)" }
 
-Write-Host ("msix: {0} ({1:N2} MB)" -f $outMsix, ((Get-Item $outMsix).Length / 1MB))
-Write-Host ("msix cert: {0}" -f $outCer)
+# Generate .msixupload package for Microsoft Store Partner Center submission
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$uploadStaging = Join-Path $root 'build\msix\upload_staging'
+if (Test-Path $uploadStaging) { Remove-Item $uploadStaging -Recurse -Force }
+New-Item -ItemType Directory -Force $uploadStaging | Out-Null
+Copy-Item $outMsix (Join-Path $uploadStaging (Split-Path $outMsix -Leaf)) -Force
+if (Test-Path $outUpload) { Remove-Item $outUpload -Force }
+[System.IO.Compression.ZipFile]::CreateFromDirectory($uploadStaging, $outUpload)
+Remove-Item $uploadStaging -Recurse -Force
+
+Write-Host ("msix:       {0} ({1:N2} MB)" -f $outMsix, ((Get-Item $outMsix).Length / 1MB))
+Write-Host ("msixupload: {0} ({1:N2} MB)" -f $outUpload, ((Get-Item $outUpload).Length / 1MB))
+Write-Host ("msix cert:  {0}" -f $outCer)

@@ -14,7 +14,7 @@ internal static class Program
 {
     private const string AppName = "DropBridge";
     private const string AppVersion = "1.1.0";
-    private const string Publisher = "DropBridge";
+    private const string Publisher = "URL Time";
     private const string RunKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
     private const string UninstallKeyPath = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\DropBridge";
 
