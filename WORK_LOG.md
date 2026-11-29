@@ -1321,3 +1321,11 @@ adio/queue；三轮未崩，但更干净的做法是让 RX transfer 可取消（
 - 验证：新包内 INF 的 SHA-1 存在于 cat 中；上传后重新下载，`SHA256SUMS.txt` 校验通过（zip `4adbd313…cdcf03`）。
 - 未验证：没有在 Windows 真机上用新包跑一次 pnputil 安装（理论上与 #3 作者手动替换 inf 后的成功路径相同）。
 - 同步：internal.1 发布说明顶部加了指向 internal.2 的警告；#2 已关闭。
+
+## 2026-11-29：合入 Yuuenn 的 Windows 兼容修复（#6–#10），端口与恢复文档
+
+- cherry-pick Yuuenn/DropBridge 的 5 个提交（dd5158b、1291d3e、6999edd、fe46c8e、44fb57c），保留作者：WPF 用 .NET 4.8 引用程序集（#6）、去掉 `--msvc-syntax`（#7）、内部端口迁移（#8）、register.ps1 去掉误报并检查 HRESULT（#9）、PerMonitorV2 manifest（#10）。逐个看过代码 diff：`RealScale()` 已无调用方；旧端口在代码中无残留。
+- 后续调整：端口从 49900/49901 改到 47900/47901，移出动态范围（49152–65535），Hyper-V 不会动态排除；manifest 补回 csc 默认带的 `asInvoker`。
+- README 新增「安装前须知」和「恢复网卡原来的驱动」（#11）：打包版通过 pnputil 把驱动包装进驱动库，回滚必须 `pnputil /delete-driver … /uninstall` 删除驱动包再扫描；BINDING_RUNBOOK 第 5 节补注。
+- **未验证**：本轮在 Linux 上完成，没有在 Windows 上编译或跑测试。下次在 Windows 上需要跑 `Build-Radio.ps1`、`Build-Awdl.ps1`、`Build-Supervisor.ps1 -Test`、netd 的 ctest，以及一次真机启动（确认 47900/47901/8771/15353 都在监听），恢复驱动的步骤也要在有卡的机器上实测一次。
+- 这些改动在下一次正式编译前不会进入发布包（v0.1.0-internal.2 仍是 68519f5 的二进制）。
