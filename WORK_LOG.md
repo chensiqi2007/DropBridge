@@ -1289,3 +1289,11 @@ adio/queue；三轮未崩，但更干净的做法是让 RX transfer 可取消（
 - 验证：三个脚本语法解析通过；对仓库内 `packaging\driver`（LF）返回 OK 且打印 `d715e4ea…`；对人工构造的 CRLF 副本（即发布包里的坏文件，`e54610e9…`）正确抛错拦截。
 - 用户侧临时解法（已执行）：用仓库 LF 版 inf 覆盖发布包内 CRLF 版后重试安装。
 - 教训：RELEASE_CHECKLIST 里「autocrlf 克隆下 inf 哈希不变」一项必须勾选后再发包；本次把该校验从"人肉清单"变成"打包脚本硬失败"。
+
+## 2026-11-29：发布 v0.1.0-internal.2（驱动包修补版）
+
+- 起因：internal.1 包内 INF 是 CRLF，与 cat 签名不符（#2、#5），首次安装必然失败。#3 修了打包脚本，但已发布的包仍是坏的。
+- 做法：没有重新编译。在 internal.1 的 `DropBridge-portable.zip` 内只替换 `DropBridge\setup\driver\airbridge-winusb.inf` 为仓库 LF 原版（1093 字节，SHA-1 `d715e4ea…`），其余 350 个条目逐字节、时间戳均与原包一致；`.cat`/`.cer` 与仓库一致，签名证书未变。二进制仍是 `68519f5` 的构建；`68519f5..6d9bfcf` 只有文档与打包脚本改动，无运行时代码变化。标签打在 `6d9bfcf`。
+- 验证：新包内 INF 的 SHA-1 存在于 cat 中；上传后重新下载，`SHA256SUMS.txt` 校验通过（zip `4adbd313…cdcf03`）。
+- 未验证：没有在 Windows 真机上用新包跑一次 pnputil 安装（理论上与 #3 作者手动替换 inf 后的成功路径相同）。
+- 同步：internal.1 发布说明顶部加了指向 internal.2 的警告；#2 已关闭。
