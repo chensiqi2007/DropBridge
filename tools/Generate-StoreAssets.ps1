@@ -1,4 +1,4 @@
-﻿# Generates official Microsoft Store listing images and screenshots
+# Generates official Microsoft Store listing images and screenshots
 # into packaging\store_assets\
 [CmdletBinding()]
 param()
