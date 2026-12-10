@@ -21,6 +21,7 @@ evidence/width80b-receiver.log
 evidence/width80b-radio.log
 
 /dist/
+/data/
 
 evidence/portable-*.log
 

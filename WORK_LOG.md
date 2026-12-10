@@ -1,5 +1,11 @@
 # 工作记录 / 下一位 Agent 交接
 
+## 2026-12-10：合并上游 main、移除误提交运行时文件并全量重编验证
+
+- **上游合并与冲突解决（`8e87b6a`）**：同步上游 `ndpyzwy-0w0/DropBridge` `main`（内部端口 `49876/49877` 迁移至 `47900/47901` 避开 Hyper-V 排除范围、默认 `PerMonitorV2` manifest 与驱动恢复补充），解决 `README.md`、`WORK_LOG.md`、`docs/BINDING_RUNBOOK.md`、`tools/Build-Supervisor.ps1` 与 `patches/awdl-ipc-host.patch` 冲突（补丁转为标准 UTF-8 LF 并同步 `host_if_ipc.c` 端口 `47901`）。
+- **仓库清理**：将 `/data/` 加入 `.gitignore` 并从 Git 索引移除误提交的 `data/keys/awdl-mac`（保留本地磁盘文件）。
+- **全量编译与回归验证**：`Assert-DriverPackage.ps1`（SHA-1 一致）、`Build-Radio.ps1`（2/2 通过）、`Build-Awdl.ps1`（`awdld.exe`）、`awdl_netd` + `ctest`（7/7 通过）、`Build-Supervisor.ps1 -Test`（全通过）、`test_airdrop_send.py`（通过），并重新打包 `DropBridge-portable.zip`、`DropBridge-Setup.exe`、`DropBridge.msix` 与 `DropBridge.msixupload`。
+
 ## 2026-11-27：Q84 MSIX 包与桌面安装向导（DropBridge.msix + DropBridge-Setup.exe）
 
 - **应用商店（Microsoft Store / Partner Center）身份配置**：
