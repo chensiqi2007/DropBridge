@@ -68,11 +68,15 @@ Get-PnpDevice -PresentOnly | Where-Object InstanceId -like '*VID_0BDA&PID_C820*'
 
 ## 5. 回滚（恢复到 Realtek 驱动）
 
-1. **一键回滚（推荐）**：在 DropBridge 托盘菜单点击「恢复原厂 Wi-Fi 驱动…」，或以管理员身份双击 `setup\Restore-WiFi.cmd`（会调用 `pnputil` 卸载 `airbridge-winusb.inf`、移除 WinUSB 设备节点并重新扫描）。
+1. **一键回滚（推荐）**：在 DropBridge 托盘菜单或主界面点击「恢复原厂 Wi-Fi 驱动…」，或以管理员身份双击 `setup\Restore-WiFi.cmd`（会调用 `pnputil` 卸载 `airbridge-winusb.inf`、移除 WinUSB 设备节点并重新扫描）。
 2. **手动回滚**：设备管理器 → 找到绑定后的设备（可能在“通用串行总线设备”下，名称类似 `WinUSB Device` 或原 Wi-Fi 名称）。
-3. 右键 → **卸载设备**；勾选“删除此设备的驱动程序软件”。
-4. 菜单 `操作` → **扫描检测硬件改动**（或拔插网卡 / 管理员运行 `pnputil /scan-devices`）。
+3. 右键 → **卸载设备**；**不要**勾选“删除此设备的驱动程序软件”（若是早期 Zadig 手动绑定），或先通过 `pnputil /delete-driver <oemNN.inf> /uninstall /force` 删除驱动包。
+4. 菜单 `操作` → **扫描检测硬件改动**（或拔插网卡 / 管理员运行 `pnputil /scan-devices`），Windows 会从驱动库重新安装 `netrtwlanu.inf`，`WLAN 2` 适配器恢复。
 5. 再次运行 `tools/Check-Binding.ps1`，确认回到 `RtlWlanu`。
+
+回滚不需要改注册表。
+
+> **2026-11-29 补充：** 以上手动步骤写于 Zadig 绑定时期。现在程序首次运行会用 `pnputil /add-driver /install` 把 `airbridge-winusb.inf` 放进驱动库，只卸载设备、保留驱动包的话，重新扫描时 Windows 可能又绑回 WinUSB（#11）。建议使用一键回滚，或先 `pnputil /delete-driver <oemNN.inf> /uninstall /force` 删掉驱动包，再 `pnputil /scan-devices`。
 
 ## 6. 可能失败的情况
 

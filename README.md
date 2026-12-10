@@ -112,7 +112,7 @@ iPhone 不用装 App · 100% 本地无线直连 · 零云端中转 · 不影响�
 
 ```text
 iPhone ──AWDL 5GHz──▶ RTL8821CU（MI_02=WinUSB）/ RTL8811CU（WinUSB）
-  └▶ airbridge_radio.exe    用户态驱动（基于 devourer / libusb），TCP 49876
+  └▶ airbridge_radio.exe    用户态驱动（基于 devourer / libusb），TCP 47900
   └▶ radio_pipe_bridge.exe  命名管道 ↔ TCP 转换桥
   └▶ awdld.exe              AWDL 协议控制面（打补丁支持 IPC 管道与固定 MAC）
   └▶ awdl_netd.exe          lwIP 用户态网络栈、mDNS 组播代理与出站 TCP 8772 代理
@@ -144,6 +144,9 @@ packaging/
 assets/              應用圖示與 README 截圖素材
 docs/                工作佇列 (WORK_QUEUE.md)、開發紀錄、排障與隱私原則
 ```
+
+> [!NOTE]
+> **安装前须知**：专用 USB 网卡绑定 WinUSB 后将由 DropBridge 独占（不再用于普通 Wi-Fi 上网，电脑原有内置 Wi-Fi 与有线网不受影响）；若 RTL8821CU 自带蓝牙挤掉电脑内置蓝牙（导致 AirPods/蓝牙鼠标断开），可在设备管理器 → 蓝牙中右键禁用 **Realtek Bluetooth Adapter**。如需恢复普通 Wi-Fi，可随时在界面或托盘点击「恢复原厂 Wi-Fi 驱动」，或管理员运行 `pnputil /delete-driver <oemNN.inf> /uninstall /force` 后执行 `pnputil /scan-devices`。
 
 ---
 
